@@ -1,6 +1,7 @@
 (() => {
   const COLS = 8;
   const ROWS = 12;
+  const LEVEL_STEP_POINTS = 70;
 
   const I18N = {
     ar: {
@@ -9,7 +10,7 @@
       score: 'النقاط',
       level: 'المستوى',
       nextMove: 'النزول',
-      hint: 'تم تقليص مدى أشعة القلعة والفيل ومنع إغلاق كل مخابئ الهروب لتسهيل المناورة.',
+      hint: 'ترقية كل 70 نقطة · +2 قفزة · +10 أكل · +25 أكل مهدِّد. التباين مُحسّن لوضوح القطع.',
       goTitle: 'تمت إصابة الحصان',
       retry: 'إعادة اللعب',
       pieceNames: { p: 'البيدق', n: 'الحصان', b: 'الفيل', r: 'القلعة', q: 'الملكة', k: 'الملك' },
@@ -21,7 +22,7 @@
       score: 'Score',
       level: 'Level',
       nextMove: 'Drop',
-      hint: 'Rook/Bishop beam ranges are capped and spawn guards keep escape routes open.',
+      hint: 'Level up every 70 pts · +2 jump · +10 capture · +25 threat capture. High-contrast pieces.',
       goTitle: 'Knight Captured',
       retry: 'Play Again',
       pieceNames: { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King' },
@@ -33,7 +34,7 @@
       score: 'Очки',
       level: 'Уровень',
       nextMove: 'Шаг',
-      hint: 'Дальность лучей ладьи и слона ограничена, чтобы всегда оставались пути отхода.',
+      hint: 'Уровень каждые 70 очков · +2 ход · +10 взятие · +25 угроза. Высокий контраст фигур.',
       goTitle: 'Конь атакован',
       retry: 'Играть снова',
       pieceNames: { p: 'Пешка', n: 'Конь', b: 'Слон', r: 'Ладья', q: 'Ферзь', k: 'Король' },
@@ -47,6 +48,8 @@
   };
 
   let audioCtx = null;
+  let noiseBuffer = null;
+
   function ensureAudio() {
     if (!audioCtx) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -55,17 +58,27 @@
     if (audioCtx && audioCtx.state === 'suspended') {
       audioCtx.resume().catch(() => {});
     }
+    if (audioCtx && !noiseBuffer) {
+      const length = Math.floor(audioCtx.sampleRate * 0.25);
+      const buffer = audioCtx.createBuffer(1, length, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      noiseBuffer = buffer;
+    }
   }
 
-  function playTone(freq, duration, type = 'triangle', gainVal = 0.14, delay = 0) {
+  function playTone(freq, duration, type = 'triangle', gainVal = 0.14, delay = 0, endFreq = null) {
     if (!audioCtx) return;
     const now = audioCtx.currentTime + delay;
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain);
     gain.connect(audioCtx.destination);
@@ -73,23 +86,52 @@
     osc.stop(now + duration + 0.02);
   }
 
-  function playMoveSound() {
-    ensureAudio();
-    playTone(320, 0.08, 'triangle', 0.12, 0);
-    playTone(460, 0.07, 'sine', 0.08, 0.04);
+  function playNoiseBurst(duration, filterType, freq, q, gainVal, delay = 0) {
+    if (!audioCtx || !noiseBuffer) return;
+    const now = audioCtx.currentTime + delay;
+    const src = audioCtx.createBufferSource();
+    src.buffer = noiseBuffer;
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(freq, now);
+    filter.Q.setValueAtTime(q, now);
+
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+    src.start(now);
+    src.stop(now + duration + 0.02);
   }
 
+  // صوت طرق على الخشب لحركة الحصان
+  function playMoveSound() {
+    ensureAudio();
+    playTone(195, 0.075, 'triangle', 0.24, 0, 115);
+    playNoiseBurst(0.045, 'bandpass', 520, 3.2, 0.16, 0);
+  }
+
+  // صوت قريب من تحطيم شيء بلاستيكي عند الأكل
   function playCaptureSound(isThreat = false) {
     ensureAudio();
-    playTone(520, 0.09, 'triangle', 0.18, 0);
-    playTone(780, 0.12, 'sawtooth', 0.12, 0.06);
-    if (isThreat) playTone(1040, 0.16, 'sine', 0.14, 0.12);
+    playNoiseBurst(0.055, 'highpass', 2400, 1.8, 0.32, 0);
+    playTone(980, 0.05, 'square', 0.13, 0.01, 310);
+    playNoiseBurst(0.075, 'bandpass', 1850, 4.5, 0.26, 0.045);
+    playTone(640, 0.07, 'sawtooth', 0.1, 0.055, 180);
+    if (isThreat) {
+      playNoiseBurst(0.06, 'highpass', 2900, 2.2, 0.24, 0.105);
+    }
   }
 
   function playGameOverSound() {
     ensureAudio();
-    playTone(240, 0.18, 'sawtooth', 0.15, 0);
-    playTone(150, 0.28, 'triangle', 0.15, 0.14);
+    playTone(220, 0.18, 'sawtooth', 0.15, 0, 120);
+    playTone(145, 0.26, 'triangle', 0.15, 0.12, 75);
   }
 
   const canvas = document.getElementById('board');
@@ -106,6 +148,10 @@
 
   let state = {};
   let loopTimer = null;
+
+  function calcLevel(score) {
+    return Math.min(6, 1 + Math.floor(score / LEVEL_STEP_POINTS));
+  }
 
   function getLevelPool(level) {
     if (level === 1) return ['p'];
@@ -237,7 +283,6 @@
   function tickEnemies() {
     if (state.gameOver) return;
 
-    // 1. تنفيذ الهجمات المسلحة فقط إذا لم يكن هناك مخرج آمن (تُبقي اللعب عادلاً)
     for (const e of state.enemies) {
       if (e.telegraphTicks >= 2 && !e.attackedThisCycle) {
         const hits = getEnemyAttackTiles(e).some(
@@ -251,7 +296,6 @@
       }
     }
 
-    // 2. إنزال القطع وإزالة القطع التي أنهت دورتها في الأسفل
     state.tick += 1;
     const nextEnemies = [];
     for (const e of state.enemies) {
@@ -281,13 +325,11 @@
     }
     state.enemies = nextEnemies;
 
-    // 3. توليد صف جديد كل 3 نبضات لإتاحة مساحة للمناورة
     if (state.tick % 3 === 0) {
       spawnEnemyRow();
     }
 
-    // 4. ترقية المستوى كل 50 نقطة
-    const newLevel = Math.min(6, 1 + Math.floor(state.score / 50));
+    const newLevel = calcLevel(state.score);
     if (newLevel !== state.level) {
       state.level = newLevel;
       startLoop();
@@ -295,7 +337,6 @@
 
     refreshThreats();
 
-    // ضمان وجود مخرج آمن واحد على الأقل عند تداخل الأشعة في المستويات العالية
     if (countSafeKnightExits(state.threatTiles) === 0 && state.enemies.length > 0) {
       const armed = state.enemies.find(e => e.telegraphTicks >= 2 && ['r', 'b', 'q'].includes(e.type));
       if (armed) armed.telegraphTicks = 1;
@@ -358,7 +399,7 @@
     }
 
     state.knight = { c, r };
-    const newLevel = Math.min(6, 1 + Math.floor(state.score / 50));
+    const newLevel = calcLevel(state.score);
     if (newLevel !== state.level) {
       state.level = newLevel;
       startLoop();
@@ -369,8 +410,46 @@
     draw();
   }
 
+  function drawPiece(glyph, x, y, side, isKnight = false) {
+    const radius = Math.min(cellW, cellH) * 0.36;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    if (side === 'white') {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      ctx.fill();
+      ctx.lineWidth = isKnight ? 2.5 : 1.5;
+      ctx.strokeStyle = isKnight ? '#38bdf8' : '#e2e8f0';
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.86)';
+      ctx.fill();
+      ctx.lineWidth = isKnight ? 2.5 : 1.5;
+      ctx.strokeStyle = isKnight ? '#0284c7' : '#0f172a';
+      ctx.stroke();
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `${Math.floor(Math.min(cellW, cellH) * 0.68)}px serif`;
+    if (side === 'white') {
+      ctx.fillStyle = '#fffbeb';
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 2.2;
+      ctx.strokeText(glyph, x, y + 1.5);
+      ctx.fillText(glyph, x, y + 1.5);
+    } else {
+      ctx.fillStyle = '#090d16';
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 1.2;
+      ctx.strokeText(glyph, x, y + 1.5);
+      ctx.fillText(glyph, x, y + 1.5);
+    }
+    ctx.restore();
+  }
+
   function draw() {
-    const isLight = document.body.classList.contains('light');
     const lightCol = getComputedStyle(document.body).getPropertyValue('--board-light').trim();
     const darkCol = getComputedStyle(document.body).getPropertyValue('--board-dark').trim();
 
@@ -405,24 +484,15 @@
     const playerColor = colorSelect.value;
     const enemyColor = playerColor === 'white' ? 'black' : 'white';
 
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `${Math.floor(Math.min(cellW, cellH) * 0.72)}px serif`;
-
     for (const e of state.enemies) {
       const x = (e.c + 0.5) * cellW;
       const y = (e.r + 0.5) * cellH;
-      ctx.fillStyle = enemyColor === 'white' ? '#f8fafc' : '#0f172a';
-      ctx.strokeStyle = isLight ? '#0f172a' : '#f8fafc';
-      ctx.lineWidth = 1.5;
-      ctx.fillText(GLYPHS[enemyColor][e.type], x, y + 2);
-      ctx.strokeText(GLYPHS[enemyColor][e.type], x, y + 2);
+      drawPiece(GLYPHS[enemyColor][e.type], x, y, enemyColor, false);
     }
 
     const kx = (state.knight.c + 0.5) * cellW;
     const ky = (state.knight.r + 0.5) * cellH;
-    ctx.fillStyle = playerColor === 'white' ? '#ffffff' : '#020617';
-    ctx.fillText(GLYPHS[playerColor].n, kx, ky + 2);
+    drawPiece(GLYPHS[playerColor].n, kx, ky, playerColor, true);
   }
 
   function updateUI() {
