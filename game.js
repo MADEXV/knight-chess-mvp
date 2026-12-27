@@ -9,7 +9,7 @@
       score: 'النقاط',
       level: 'المستوى',
       nextMove: 'النزول',
-      hint: 'القطع تتحرك تلقائياً! اقفز بالحصان (L). البيدق يهاجم قطرياً فقط ولا يتداخل مع الحصان.',
+      hint: 'المستوى 1 بيادق فقط ثم تظهر باقي القطع تدريجياً. القطع تخرج بعد انتهاء دورتها.',
       goTitle: 'تمت إصابة الحصان',
       retry: 'إعادة اللعب',
       pieceNames: { p: 'البيدق', n: 'الحصان', b: 'الفيل', r: 'القلعة', q: 'الملكة', k: 'الملك' },
@@ -21,7 +21,7 @@
       score: 'Score',
       level: 'Level',
       nextMove: 'Drop',
-      hint: 'Enemies move automatically! Jump (L). Pawns attack diagonally only and never overlap.',
+      hint: 'Level 1 starts with pawns, then other pieces unlock. Bottom pieces expire after their cycle.',
       goTitle: 'Knight Captured',
       retry: 'Play Again',
       pieceNames: { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King' },
@@ -33,7 +33,7 @@
       score: 'Очки',
       level: 'Уровень',
       nextMove: 'Шаг',
-      hint: 'Фигуры идут сами! Ход «Г». Пешка бьёт только по диагонали и не заходит на коня.',
+      hint: 'Уровень 1 — пешки, затем открываются остальные фигуры. Нижние фигуры уходят после цикла.',
       goTitle: 'Конь атакован',
       retry: 'Играть снова',
       pieceNames: { p: 'Пешка', n: 'Конь', b: 'Слон', r: 'Ладья', q: 'Ферзь', k: 'Король' },
@@ -45,6 +45,55 @@
     white: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
     black: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' }
   };
+
+  // محرك صوتي بدون ملفات خارجية (Web Audio API)
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playTone(freq, duration, type = 'triangle', gainVal = 0.14, delay = 0) {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime + delay;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  function playMoveSound() {
+    ensureAudio();
+    playTone(320, 0.08, 'triangle', 0.12, 0);
+    playTone(460, 0.07, 'sine', 0.08, 0.04);
+  }
+
+  function playCaptureSound(isThreat = false) {
+    ensureAudio();
+    playTone(520, 0.09, 'triangle', 0.18, 0);
+    playTone(780, 0.12, 'sawtooth', 0.12, 0.06);
+    if (isThreat) {
+      playTone(1040, 0.16, 'sine', 0.14, 0.12);
+    }
+  }
+
+  function playGameOverSound() {
+    ensureAudio();
+    playTone(240, 0.18, 'sawtooth', 0.15, 0);
+    playTone(150, 0.28, 'triangle', 0.15, 0.14);
+  }
 
   const canvas = document.getElementById('board');
   const ctx = canvas.getContext('2d');
@@ -133,6 +182,7 @@
         c,
         r: 0,
         telegraphTicks: 1,
+        bottomLife: 2,
         attackedThisCycle: false
       });
     }
@@ -155,6 +205,7 @@
   function triggerGameOver(attacker) {
     state.gameOver = true;
     stopLoop();
+    playGameOverSound();
     const lang = langSelect.value;
     const dict = I18N[lang];
     document.getElementById('goTitle').textContent = dict.goTitle;
@@ -182,23 +233,32 @@
       }
     }
 
-    // 2. إنزال كل القطع تلقائياً في كل نبضة مع منع التداخل مع الحصان أو القطع الأخرى
+    // 2. إنزال القطع وإزالة القطع التي أنهت دورتها في الأسفل حتى لا تتكدس
     state.tick += 1;
     const nextEnemies = [];
     for (const e of state.enemies) {
       let nr = e.r;
+      let bottomLife = e.bottomLife;
+
       if (e.r + 1 < ROWS) {
         const blockedByKnight = e.c === state.knight.c && (e.r + 1) === state.knight.r;
         const blockedByEnemy = nextEnemies.some(other => other.c === e.c && other.r === e.r + 1);
         if (!blockedByKnight && !blockedByEnemy) {
           nr = e.r + 1;
         }
+      } else {
+        bottomLife -= 1;
+      }
+
+      if (bottomLife <= 0) {
+        continue; // إزالة القطعة بعد انتهاء دورتها في الصف الأخير
       }
 
       const nextTelegraph = e.attackedThisCycle ? 1 : Math.min(2, e.telegraphTicks + 1);
       nextEnemies.push({
         ...e,
         r: nr,
+        bottomLife,
         telegraphTicks: nextTelegraph,
         attackedThisCycle: false
       });
@@ -210,6 +270,13 @@
       spawnEnemyRow();
     }
 
+    // 4. ترقية المستوى تدريجياً كل 30 نقطة لظهور باقي القطع بوضوح
+    const newLevel = Math.min(6, 1 + Math.floor(state.score / 30));
+    if (newLevel !== state.level) {
+      state.level = newLevel;
+      startLoop();
+    }
+
     refreshThreats();
     updateUI();
     draw();
@@ -217,7 +284,7 @@
 
   function startLoop() {
     stopLoop();
-    const intervalMs = Math.max(550, 1000 - (state.level - 1) * 60);
+    const intervalMs = Math.max(550, 950 - (state.level - 1) * 65);
     loopTimer = setInterval(tickEnemies, intervalMs);
   }
 
@@ -260,12 +327,14 @@
       const wasThreat = state.enemies[capturedIdx].telegraphTicks > 0;
       state.enemies.splice(capturedIdx, 1);
       state.score += wasThreat ? 25 : 10;
+      playCaptureSound(wasThreat);
     } else {
       state.score += 2;
+      playMoveSound();
     }
 
     state.knight = { c, r };
-    const newLevel = Math.min(10, 1 + Math.floor(state.score / 80));
+    const newLevel = Math.min(6, 1 + Math.floor(state.score / 30));
     if (newLevel !== state.level) {
       state.level = newLevel;
       startLoop();
@@ -342,6 +411,7 @@
   }
 
   canvas.addEventListener('pointerdown', (ev) => {
+    ensureAudio();
     const rect = canvas.getBoundingClientRect();
     const x = ((ev.clientX - rect.left) / rect.width) * canvas.width;
     const y = ((ev.clientY - rect.top) / rect.height) * canvas.height;
