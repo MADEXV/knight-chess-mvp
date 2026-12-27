@@ -8,33 +8,36 @@
       title: 'حصان الشطرنج',
       score: 'النقاط',
       level: 'المستوى',
+      nextMove: 'النزول',
       hint: 'القطع تتحرك تلقائياً! اقفز بالحصان (L). البيدق يهاجم قطرياً فقط ولا يتداخل مع الحصان.',
       goTitle: 'تمت إصابة الحصان',
       retry: 'إعادة اللعب',
       pieceNames: { p: 'البيدق', n: 'الحصان', b: 'الفيل', r: 'القلعة', q: 'الملكة', k: 'الملك' },
-      tip: 'نصيحة: راقب المؤشر الأحمر والعدّاد؛ البيدق لا يقتل بالاصطدام بل بالهجوم القطري فقط.'
+      tip: 'نصيحة: راقب المؤشر الأحمر؛ البيدق لا يقتل بالاصطدام بل بالهجوم القطري فقط.'
     },
     en: {
       dir: 'ltr',
       title: 'Knight Chess',
       score: 'Score',
       level: 'Level',
+      nextMove: 'Drop',
       hint: 'Enemies move automatically! Jump (L). Pawns attack diagonally only and never overlap.',
       goTitle: 'Knight Captured',
       retry: 'Play Again',
       pieceNames: { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King' },
-      tip: 'Tip: Watch the red beam and timer—pawns cannot crush on contact, only attack diagonally.'
+      tip: 'Tip: Watch the red beam—pawns cannot crush on contact, only attack diagonally.'
     },
     ru: {
       dir: 'ltr',
       title: 'Рыцарь шахмат',
       score: 'Очки',
       level: 'Уровень',
+      nextMove: 'Шаг',
       hint: 'Фигуры идут сами! Ход «Г». Пешка бьёт только по диагонали и не заходит на коня.',
       goTitle: 'Конь атакован',
       retry: 'Играть снова',
       pieceNames: { p: 'Пешка', n: 'Конь', b: 'Слон', r: 'Ладья', q: 'Ферзь', k: 'Король' },
-      tip: 'Совет: следите за красной зоной и таймером — пешка атакует только по диагонали.'
+      tip: 'Совет: следите за красной зоной — пешка атакует только по диагонали.'
     }
   };
 
@@ -98,7 +101,6 @@
     };
 
     if (type === 'p') {
-      // هجوم البيدق قطري/جانبي فقط (وليس أمامه مباشرة)
       if (inBounds(c - 1, r + 1)) tiles.push([c - 1, r + 1]);
       if (inBounds(c + 1, r + 1)) tiles.push([c + 1, r + 1]);
     } else if (type === 'n') {
@@ -115,17 +117,14 @@
     return tiles;
   }
 
-  function isOccupiedByEnemy(c, r, ignoreId = null) {
-    return state.enemies.some(e => e.id !== ignoreId && e.c === c && e.r === r);
-  }
-
   function spawnEnemyRow() {
     const pool = getLevelPool(state.level);
     const count = Math.min(3, 1 + Math.floor(state.level / 2));
     const usedCols = new Set();
     for (let i = 0; i < count; i++) {
       const c = Math.floor(Math.random() * COLS);
-      if (usedCols.has(c) || isOccupiedByEnemy(c, 0)) continue;
+      if (usedCols.has(c)) continue;
+      if (state.enemies.some(e => e.c === c && e.r === 0)) continue;
       usedCols.add(c);
       const type = pool[Math.floor(Math.random() * pool.length)];
       state.enemies.push({
@@ -133,7 +132,7 @@
         type,
         c,
         r: 0,
-        telegraphTicks: 0,
+        telegraphTicks: 1,
         attackedThisCycle: false
       });
     }
@@ -169,7 +168,7 @@
   function tickEnemies() {
     if (state.gameOver) return;
 
-    // 1. تنفيذ الهجمات الجاهزة (بعد انتهاء فترة الإنذار)
+    // 1. تنفيذ الهجمات الجاهزة
     for (const e of state.enemies) {
       if (e.telegraphTicks >= 2 && !e.attackedThisCycle) {
         const hits = getEnemyAttackTiles(e).some(
@@ -183,12 +182,12 @@
       }
     }
 
-    // 2. تحريك القطع المعادية للأسفل مع منع التداخل مع الحصان أو القطع الأخرى
+    // 2. إنزال كل القطع تلقائياً في كل نبضة مع منع التداخل مع الحصان أو القطع الأخرى
     state.tick += 1;
     const nextEnemies = [];
     for (const e of state.enemies) {
       let nr = e.r;
-      if (state.tick % 2 === 0 && e.r + 1 < ROWS) {
+      if (e.r + 1 < ROWS) {
         const blockedByKnight = e.c === state.knight.c && (e.r + 1) === state.knight.r;
         const blockedByEnemy = nextEnemies.some(other => other.c === e.c && other.r === e.r + 1);
         if (!blockedByKnight && !blockedByEnemy) {
@@ -196,7 +195,7 @@
         }
       }
 
-      const nextTelegraph = e.attackedThisCycle ? 0 : Math.min(2, e.telegraphTicks + 1);
+      const nextTelegraph = e.attackedThisCycle ? 1 : Math.min(2, e.telegraphTicks + 1);
       nextEnemies.push({
         ...e,
         r: nr,
@@ -206,8 +205,8 @@
     }
     state.enemies = nextEnemies;
 
-    // 3. توليد صف جديد بشكل دوري
-    if (state.tick % 3 === 0) {
+    // 3. توليد صف جديد كل نبضتين
+    if (state.tick % 2 === 0) {
       spawnEnemyRow();
     }
 
@@ -218,7 +217,7 @@
 
   function startLoop() {
     stopLoop();
-    const intervalMs = Math.max(650, 1250 - (state.level - 1) * 75);
+    const intervalMs = Math.max(550, 1000 - (state.level - 1) * 60);
     loopTimer = setInterval(tickEnemies, intervalMs);
   }
 
@@ -289,7 +288,6 @@
       }
     }
 
-    // مؤشرات الهجوم والشعاع الأحمر مع عدّاد الإنذار
     for (const [key, enemy] of state.threatTiles.entries()) {
       const [tc, tr] = key.split(',').map(Number);
       const isArmed = enemy.telegraphTicks >= 2;
@@ -300,7 +298,6 @@
       ctx.strokeRect(tc * cellW + 2, tr * cellH + 2, cellW - 4, cellH - 4);
     }
 
-    // المربعات القانونية للحصان
     if (state.selected && !state.gameOver) {
       for (const [mc, mr] of getKnightMoves(state.knight.c, state.knight.r)) {
         ctx.fillStyle = 'rgba(16, 185, 129, 0.35)';
@@ -339,7 +336,7 @@
     document.documentElement.dir = dict.dir;
     document.getElementById('lblTitle').textContent = dict.title;
     document.getElementById('lblScore').textContent = `${dict.score}: ${state.score}`;
-    document.getElementById('lblLevel').textContent = `${dict.level}: ${state.level}`;
+    document.getElementById('lblLevel').textContent = `${dict.level}: ${state.level} · ${dict.nextMove} #${state.tick}`;
     document.getElementById('hintBar').textContent = dict.hint;
     document.getElementById('playAgainBtn').textContent = dict.retry;
   }
