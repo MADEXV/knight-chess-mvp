@@ -10,7 +10,7 @@
       score: 'النقاط',
       level: 'المستوى',
       nextMove: 'النزول',
-      hint: 'ترقية كل 70 نقطة · سقف للقطع لمنع التداخل · +2 قفزة · +10 أكل · +25 مهدِّد.',
+      hint: 'حركة انسيابية · مدى القلعة والفيل 3 مربعات · ترقية كل 70 نقطة.',
       goTitle: 'تمت إصابة الحصان',
       retry: 'إعادة اللعب',
       pieceNames: { p: 'البيدق', n: 'الحصان', b: 'الفيل', r: 'القلعة', q: 'الملكة', k: 'الملك' },
@@ -22,7 +22,7 @@
       score: 'Score',
       level: 'Level',
       nextMove: 'Drop',
-      hint: 'Level up every 70 pts · Enemy cap prevents crowding · +2 jump · +10 capture · +25 threat.',
+      hint: 'Smooth motion · Rook & Bishop range 3 · Level up every 70 pts.',
       goTitle: 'Knight Captured',
       retry: 'Play Again',
       pieceNames: { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King' },
@@ -34,7 +34,7 @@
       score: 'Очки',
       level: 'Уровень',
       nextMove: 'Шаг',
-      hint: 'Уровень каждые 70 очков · Лимит фигур без давки · +2 ход · +10 взятие · +25 угроза.',
+      hint: 'Плавное движение · Радиус ладьи и слона 3 · Уровень каждые 70 очков.',
       goTitle: 'Конь атакован',
       retry: 'Играть снова',
       pieceNames: { p: 'Пешка', n: 'Конь', b: 'Слон', r: 'Ладья', q: 'Ферзь', k: 'Король' },
@@ -146,6 +146,8 @@
 
   let state = {};
   let loopTimer = null;
+  let rafId = null;
+  let lastFrameTime = performance.now();
 
   function calcLevel(score) {
     return Math.min(6, 1 + Math.floor(score / LEVEL_STEP_POINTS));
@@ -202,9 +204,11 @@
     } else if (type === 'n') {
       tiles.push(...getKnightMoves(c, r));
     } else if (type === 'b') {
-      slide([[1, 1], [1, -1], [-1, 1], [-1, -1]], 4);
+      // تم تقليص مدى الفيل من 4 إلى 3 مربعات
+      slide([[1, 1], [1, -1], [-1, 1], [-1, -1]], 3);
     } else if (type === 'r') {
-      slide([[1, 0], [-1, 0], [0, 1], [0, -1]], 4);
+      // تم تقليص مدى القلعة من 4 إلى 3 مربعات
+      slide([[1, 0], [-1, 0], [0, 1], [0, -1]], 3);
     } else if (type === 'q') {
       slide([[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]], 3);
     } else if (type === 'k') {
@@ -252,6 +256,8 @@
         type,
         c,
         r: 0,
+        renderC: c,
+        renderR: -0.7,
         telegraphTicks: 1,
         bottomLife: state.level >= 4 ? 1 : 2,
         attackedThisCycle: false
@@ -285,7 +291,6 @@
     document.getElementById('goTip').textContent = dict.tip;
     overlay.style.background = 'rgba(15, 23, 42, 0.72)';
     overlay.classList.add('show');
-    draw();
   }
 
   function tickEnemies() {
@@ -333,7 +338,6 @@
     }
     state.enemies = nextEnemies;
 
-    // إخراج أقدم قطعة في الصف السفلي إذا تجاوز العدد السقف
     const maxEnemies = getMaxEnemies(state.level);
     while (state.enemies.length > maxEnemies) {
       const bottomIdx = state.enemies.findIndex(e => e.r >= ROWS - 2);
@@ -360,7 +364,6 @@
     }
 
     updateUI();
-    draw();
   }
 
   function startLoop() {
@@ -378,7 +381,7 @@
 
   function resetGame() {
     state = {
-      knight: { c: 4, r: ROWS - 1 },
+      knight: { c: 4, r: ROWS - 1, renderC: 4, renderR: ROWS - 1, hopPulse: 0 },
       selected: true,
       enemies: [],
       nextId: 1,
@@ -386,13 +389,13 @@
       level: 1,
       tick: 0,
       gameOver: false,
-      threatTiles: new Map()
+      threatTiles: new Map(),
+      burst: null
     };
     overlay.classList.remove('show');
     spawnEnemyRow();
     refreshThreats();
     updateUI();
-    draw();
     startLoop();
   }
 
@@ -408,13 +411,17 @@
       const wasThreat = state.enemies[capturedIdx].telegraphTicks > 0;
       state.enemies.splice(capturedIdx, 1);
       state.score += wasThreat ? 25 : 10;
+      state.burst = { c, r, life: 1, color: wasThreat ? '#f59e0b' : '#ef4444' };
       playCaptureSound(wasThreat);
     } else {
       state.score += 2;
       playMoveSound();
     }
 
-    state.knight = { c, r };
+    state.knight.c = c;
+    state.knight.r = r;
+    state.knight.hopPulse = 1;
+
     const newLevel = calcLevel(state.score);
     if (newLevel !== state.level) {
       state.level = newLevel;
@@ -423,11 +430,10 @@
 
     refreshThreats();
     updateUI();
-    draw();
   }
 
-  function drawPiece(glyph, x, y, side, isKnight = false) {
-    const radius = Math.min(cellW, cellH) * 0.36;
+  function drawPiece(glyph, x, y, side, isKnight = false, scale = 1) {
+    const radius = Math.min(cellW, cellH) * 0.36 * scale;
 
     ctx.save();
     ctx.beginPath();
@@ -448,7 +454,7 @@
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `${Math.floor(Math.min(cellW, cellH) * 0.68)}px serif`;
+    ctx.font = `${Math.floor(Math.min(cellW, cellH) * 0.68 * scale)}px serif`;
     if (side === 'white') {
       ctx.fillStyle = '#fffbeb';
       ctx.strokeStyle = '#090d16';
@@ -465,7 +471,34 @@
     ctx.restore();
   }
 
-  function draw() {
+  function updateSmoothPositions(dt) {
+    const lerp = Math.min(1, dt * 11);
+
+    if (state.knight) {
+      state.knight.renderC += (state.knight.c - state.knight.renderC) * lerp;
+      state.knight.renderR += (state.knight.r - state.knight.renderR) * lerp;
+      state.knight.hopPulse = Math.max(0, state.knight.hopPulse - dt * 3.5);
+    }
+
+    for (const e of state.enemies) {
+      e.renderC += (e.c - e.renderC) * lerp;
+      e.renderR += (e.r - e.renderR) * lerp;
+    }
+
+    if (state.burst) {
+      state.burst.life -= dt * 2.8;
+      if (state.burst.life <= 0) state.burst = null;
+    }
+  }
+
+  function draw(now) {
+    const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+    lastFrameTime = now;
+
+    if (state.enemies) {
+      updateSmoothPositions(dt);
+    }
+
     const lightCol = getComputedStyle(document.body).getPropertyValue('--board-light').trim();
     const darkCol = getComputedStyle(document.body).getPropertyValue('--board-dark').trim();
 
@@ -476,10 +509,13 @@
       }
     }
 
+    const pulse = 0.5 + 0.5 * Math.sin(now * 0.008);
     for (const [key, enemy] of state.threatTiles.entries()) {
       const [tc, tr] = key.split(',').map(Number);
       const isArmed = enemy.telegraphTicks >= 2;
-      ctx.fillStyle = isArmed ? 'rgba(239, 68, 68, 0.42)' : 'rgba(245, 158, 11, 0.22)';
+      ctx.fillStyle = isArmed
+        ? `rgba(239, 68, 68, ${0.32 + pulse * 0.18})`
+        : 'rgba(245, 158, 11, 0.22)';
       ctx.fillRect(tc * cellW, tr * cellH, cellW, cellH);
       ctx.strokeStyle = isArmed ? 'rgba(239, 68, 68, 0.92)' : 'rgba(245, 158, 11, 0.75)';
       ctx.lineWidth = isArmed ? 2.2 : 1.4;
@@ -501,14 +537,31 @@
     const enemyColor = playerColor === 'white' ? 'black' : 'white';
 
     for (const e of state.enemies) {
-      const x = (e.c + 0.5) * cellW;
-      const y = (e.r + 0.5) * cellH;
-      drawPiece(GLYPHS[enemyColor][e.type], x, y, enemyColor, false);
+      const x = (e.renderC + 0.5) * cellW;
+      const y = (e.renderR + 0.5) * cellH;
+      drawPiece(GLYPHS[enemyColor][e.type], x, y, enemyColor, false, 1);
     }
 
-    const kx = (state.knight.c + 0.5) * cellW;
-    const ky = (state.knight.r + 0.5) * cellH;
-    drawPiece(GLYPHS[playerColor].n, kx, ky, playerColor, true);
+    if (state.burst) {
+      const bx = (state.burst.c + 0.5) * cellW;
+      const by = (state.burst.r + 0.5) * cellH;
+      const rad = Math.min(cellW, cellH) * (0.35 + (1 - state.burst.life) * 0.55);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, state.burst.life);
+      ctx.strokeStyle = state.burst.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(bx, by, rad, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const kx = (state.knight.renderC + 0.5) * cellW;
+    const ky = (state.knight.renderR + 0.5) * cellH;
+    const hopScale = 1 + state.knight.hopPulse * 0.14;
+    drawPiece(GLYPHS[playerColor].n, kx, ky, playerColor, true, hopScale);
+
+    rafId = requestAnimationFrame(draw);
   }
 
   function updateUI() {
@@ -533,14 +586,15 @@
     moveKnightTo(c, r);
   });
 
-  langSelect.addEventListener('change', () => { updateUI(); draw(); });
-  colorSelect.addEventListener('change', draw);
+  langSelect.addEventListener('change', () => { updateUI(); });
+  colorSelect.addEventListener('change', () => {});
   themeBtn.addEventListener('click', () => {
     document.body.classList.toggle('light');
-    draw();
   });
   restartBtn.addEventListener('click', resetGame);
   playAgainBtn.addEventListener('click', resetGame);
 
   resetGame();
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = requestAnimationFrame(draw);
 })();
