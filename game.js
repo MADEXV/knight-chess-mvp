@@ -8,33 +8,33 @@
       title: 'حصان الشطرنج',
       score: 'النقاط',
       level: 'المستوى',
-      hint: 'اضغط على الحصان ثم اختر مربعاً قانونياً (L). الأحمر يعني هجوماً وشيكاً.',
+      hint: 'القطع تتحرك تلقائياً! اقفز بالحصان (L). البيدق يهاجم قطرياً فقط ولا يتداخل مع الحصان.',
       goTitle: 'تمت إصابة الحصان',
       retry: 'إعادة اللعب',
       pieceNames: { p: 'البيدق', n: 'الحصان', b: 'الفيل', r: 'القلعة', q: 'الملكة', k: 'الملك' },
-      tip: 'نصيحة: راقب الشعاع الأحمر قبل نهاية الدورة، واقفز خارج نطاق الهجوم أو أكل القطعة المهددة.'
+      tip: 'نصيحة: راقب المؤشر الأحمر والعدّاد؛ البيدق لا يقتل بالاصطدام بل بالهجوم القطري فقط.'
     },
     en: {
       dir: 'ltr',
       title: 'Knight Chess',
       score: 'Score',
       level: 'Level',
-      hint: 'Tap your Knight, then choose a legal L-move. Red tiles show incoming attacks.',
+      hint: 'Enemies move automatically! Jump (L). Pawns attack diagonally only and never overlap.',
       goTitle: 'Knight Captured',
       retry: 'Play Again',
       pieceNames: { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King' },
-      tip: 'Tip: Watch the red telegraph before the turn ends—jump out of range or capture the attacker.'
+      tip: 'Tip: Watch the red beam and timer—pawns cannot crush on contact, only attack diagonally.'
     },
     ru: {
       dir: 'ltr',
       title: 'Рыцарь шахмат',
       score: 'Очки',
       level: 'Уровень',
-      hint: 'Нажмите на коня и выберите ход буквой «Г». Красное — угроза атаки.',
+      hint: 'Фигуры идут сами! Ход «Г». Пешка бьёт только по диагонали и не заходит на коня.',
       goTitle: 'Конь атакован',
       retry: 'Играть снова',
       pieceNames: { p: 'Пешка', n: 'Конь', b: 'Слон', r: 'Ладья', q: 'Ферзь', k: 'Король' },
-      tip: 'Совет: следите за красным предупреждением и уходите с линии удара или бейте фигуру.'
+      tip: 'Совет: следите за красной зоной и таймером — пешка атакует только по диагонали.'
     }
   };
 
@@ -56,6 +56,7 @@
   const overlay = document.getElementById('gameOverOverlay');
 
   let state = {};
+  let loopTimer = null;
 
   function getLevelPool(level) {
     if (level === 1) return ['p'];
@@ -97,6 +98,7 @@
     };
 
     if (type === 'p') {
+      // هجوم البيدق قطري/جانبي فقط (وليس أمامه مباشرة)
       if (inBounds(c - 1, r + 1)) tiles.push([c - 1, r + 1]);
       if (inBounds(c + 1, r + 1)) tiles.push([c + 1, r + 1]);
     } else if (type === 'n') {
@@ -113,13 +115,17 @@
     return tiles;
   }
 
+  function isOccupiedByEnemy(c, r, ignoreId = null) {
+    return state.enemies.some(e => e.id !== ignoreId && e.c === c && e.r === r);
+  }
+
   function spawnEnemyRow() {
     const pool = getLevelPool(state.level);
     const count = Math.min(3, 1 + Math.floor(state.level / 2));
     const usedCols = new Set();
     for (let i = 0; i < count; i++) {
       const c = Math.floor(Math.random() * COLS);
-      if (usedCols.has(c)) continue;
+      if (usedCols.has(c) || isOccupiedByEnemy(c, 0)) continue;
       usedCols.add(c);
       const type = pool[Math.floor(Math.random() * pool.length)];
       state.enemies.push({
@@ -127,46 +133,45 @@
         type,
         c,
         r: 0,
-        telegraphed: false,
+        telegraphTicks: 0,
         attackedThisCycle: false
       });
     }
   }
 
-  function resetGame() {
-    state = {
-      knight: { c: 4, r: ROWS - 1 },
-      selected: true,
-      enemies: [],
-      nextId: 1,
-      score: 0,
-      level: 1,
-      turn: 0,
-      gameOver: false,
-      threatTiles: new Map(),
-      attackerInfo: null
-    };
-    overlay.classList.remove('show');
-    spawnEnemyRow();
-    refreshThreats();
-    updateUI();
-    draw();
-  }
-
   function refreshThreats() {
     const map = new Map();
     for (const e of state.enemies) {
-      if (!e.telegraphed) continue;
+      if (e.telegraphTicks <= 0) continue;
       for (const [tc, tr] of getEnemyAttackTiles(e)) {
-        map.set(`${tc},${tr}`, e);
+        const prev = map.get(`${tc},${tr}`);
+        if (!prev || e.telegraphTicks > prev.telegraphTicks) {
+          map.set(`${tc},${tr}`, e);
+        }
       }
     }
     state.threatTiles = map;
   }
 
-  function advanceEnemyCycle() {
+  function triggerGameOver(attacker) {
+    state.gameOver = true;
+    stopLoop();
+    const lang = langSelect.value;
+    const dict = I18N[lang];
+    document.getElementById('goTitle').textContent = dict.goTitle;
+    document.getElementById('goReason').textContent =
+      `${dict.pieceNames[attacker.type]} (${attacker.c + 1}, ${attacker.r + 1})`;
+    document.getElementById('goTip').textContent = dict.tip;
+    overlay.classList.add('show');
+    draw();
+  }
+
+  function tickEnemies() {
+    if (state.gameOver) return;
+
+    // 1. تنفيذ الهجمات الجاهزة (بعد انتهاء فترة الإنذار)
     for (const e of state.enemies) {
-      if (e.telegraphed && !e.attackedThisCycle) {
+      if (e.telegraphTicks >= 2 && !e.attackedThisCycle) {
         const hits = getEnemyAttackTiles(e).some(
           ([tc, tr]) => tc === state.knight.c && tr === state.knight.r
         );
@@ -178,31 +183,70 @@
       }
     }
 
-    state.enemies = state.enemies
-      .map(e => ({
-        ...e,
-        r: e.r + (state.turn % 2 === 0 ? 1 : 0),
-        telegraphed: !e.telegraphed,
-        attackedThisCycle: false
-      }))
-      .filter(e => e.r < ROWS);
+    // 2. تحريك القطع المعادية للأسفل مع منع التداخل مع الحصان أو القطع الأخرى
+    state.tick += 1;
+    const nextEnemies = [];
+    for (const e of state.enemies) {
+      let nr = e.r;
+      if (state.tick % 2 === 0 && e.r + 1 < ROWS) {
+        const blockedByKnight = e.c === state.knight.c && (e.r + 1) === state.knight.r;
+        const blockedByEnemy = nextEnemies.some(other => other.c === e.c && other.r === e.r + 1);
+        if (!blockedByKnight && !blockedByEnemy) {
+          nr = e.r + 1;
+        }
+      }
 
-    if (state.turn % 2 === 0) {
+      const nextTelegraph = e.attackedThisCycle ? 0 : Math.min(2, e.telegraphTicks + 1);
+      nextEnemies.push({
+        ...e,
+        r: nr,
+        telegraphTicks: nextTelegraph,
+        attackedThisCycle: false
+      });
+    }
+    state.enemies = nextEnemies;
+
+    // 3. توليد صف جديد بشكل دوري
+    if (state.tick % 3 === 0) {
       spawnEnemyRow();
     }
 
     refreshThreats();
+    updateUI();
+    draw();
   }
 
-  function triggerGameOver(attacker) {
-    state.gameOver = true;
-    const lang = langSelect.value;
-    const dict = I18N[lang];
-    document.getElementById('goTitle').textContent = dict.goTitle;
-    document.getElementById('goReason').textContent =
-      `${dict.pieceNames[attacker.type]} (${attacker.c + 1}, ${attacker.r + 1})`;
-    document.getElementById('goTip').textContent = dict.tip;
-    overlay.classList.add('show');
+  function startLoop() {
+    stopLoop();
+    const intervalMs = Math.max(650, 1250 - (state.level - 1) * 75);
+    loopTimer = setInterval(tickEnemies, intervalMs);
+  }
+
+  function stopLoop() {
+    if (loopTimer) {
+      clearInterval(loopTimer);
+      loopTimer = null;
+    }
+  }
+
+  function resetGame() {
+    state = {
+      knight: { c: 4, r: ROWS - 1 },
+      selected: true,
+      enemies: [],
+      nextId: 1,
+      score: 0,
+      level: 1,
+      tick: 0,
+      gameOver: false,
+      threatTiles: new Map()
+    };
+    overlay.classList.remove('show');
+    spawnEnemyRow();
+    refreshThreats();
+    updateUI();
+    draw();
+    startLoop();
   }
 
   function moveKnightTo(c, r) {
@@ -214,7 +258,7 @@
 
     const capturedIdx = state.enemies.findIndex(e => e.c === c && e.r === r);
     if (capturedIdx !== -1) {
-      const wasThreat = state.enemies[capturedIdx].telegraphed;
+      const wasThreat = state.enemies[capturedIdx].telegraphTicks > 0;
       state.enemies.splice(capturedIdx, 1);
       state.score += wasThreat ? 25 : 10;
     } else {
@@ -222,10 +266,13 @@
     }
 
     state.knight = { c, r };
-    state.turn += 1;
-    state.level = Math.min(10, 1 + Math.floor(state.score / 80));
+    const newLevel = Math.min(10, 1 + Math.floor(state.score / 80));
+    if (newLevel !== state.level) {
+      state.level = newLevel;
+      startLoop();
+    }
 
-    advanceEnemyCycle();
+    refreshThreats();
     updateUI();
     draw();
   }
@@ -242,15 +289,18 @@
       }
     }
 
-    for (const [key] of state.threatTiles.entries()) {
+    // مؤشرات الهجوم والشعاع الأحمر مع عدّاد الإنذار
+    for (const [key, enemy] of state.threatTiles.entries()) {
       const [tc, tr] = key.split(',').map(Number);
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.36)';
+      const isArmed = enemy.telegraphTicks >= 2;
+      ctx.fillStyle = isArmed ? 'rgba(239, 68, 68, 0.45)' : 'rgba(245, 158, 11, 0.25)';
       ctx.fillRect(tc * cellW, tr * cellH, cellW, cellH);
-      ctx.strokeStyle = 'rgba(239, 68, 68, 0.9)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = isArmed ? 'rgba(239, 68, 68, 0.95)' : 'rgba(245, 158, 11, 0.8)';
+      ctx.lineWidth = isArmed ? 2.5 : 1.5;
       ctx.strokeRect(tc * cellW + 2, tr * cellH + 2, cellW - 4, cellH - 4);
     }
 
+    // المربعات القانونية للحصان
     if (state.selected && !state.gameOver) {
       for (const [mc, mr] of getKnightMoves(state.knight.c, state.knight.r)) {
         ctx.fillStyle = 'rgba(16, 185, 129, 0.35)';
