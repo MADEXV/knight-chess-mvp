@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Knight Chess — حصان الشطرنج (MVP)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --danger: #ef4444;
+      --board-light: #e2e8f0;
+      --board-dark: #475569;
+    }
+    body.light {
+      --bg: #f1f5f9;
+      --panel: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --board-light: #f8fafc;
+      --board-dark: #94a3b8;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 8px;
+      gap: 8px;
+    }
+    .hud {
+      width: 100%;
+      max-width: 460px;
+      background: var(--panel);
+      border-radius: 12px;
+      padding: 8px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+    }
+    .hud-group { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    select, button {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid rgba(148,163,184,0.35);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: #0f172a; font-weight: 700; border: none; }
+    .board-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 460px;
+      aspect-ratio: 8 / 12;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.35);
+    }
+    canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc;
+      display: none;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      text-align: center;
+      gap: 10px;
+    }
+    .overlay.show { display: flex; }
+    .tip {
+      width: 100%;
+      max-width: 460px;
+      background: var(--panel);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div class="hud-group">
+      <strong id="lblTitle">حصان الشطرنج</strong>
+      <span id="lblScore">النقاط: 0</span>
+      <span id="lblLevel">المستوى: 1</span>
+    </div>
+    <div class="hud-group">
+      <select id="colorSelect" aria-label="Color">
+        <option value="white">⚪</option>
+        <option value="black">⚫</option>
+      </select>
+      <select id="langSelect" aria-label="Language">
+        <option value="ar">العربية</option>
+        <option value="en">EN</option>
+        <option value="ru">RU</option>
+      </select>
+      <button id="themeBtn">🌓</button>
+      <button id="restartBtn" class="primary">↻</button>
+    </div>
+  </div>
+
+  <div class="board-wrap">
+    <canvas id="board" width="480" height="720"></canvas>
+    <div id="gameOverOverlay" class="overlay">
+      <h2 id="goTitle">انتهت الجولة</h2>
+      <p id="goReason"></p>
+      <p id="goTip"></p>
+      <button id="playAgainBtn" class="primary">إعادة اللعب</button>
+    </div>
+  </div>
+
+  <div class="tip" id="hintBar">اضغط على الحصان ثم اختر مربعاً قانونياً (L). الأحمر يعني هجوماً وشيكاً.</div>
+
+  <script src="game.js"></script>
+</body>
+</html>
