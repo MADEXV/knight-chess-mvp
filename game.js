@@ -10,7 +10,7 @@
       score: 'النقاط',
       level: 'المستوى',
       nextMove: 'النزول',
-      hint: 'ترقية كل 70 نقطة · +2 قفزة · +10 أكل · +25 أكل مهدِّد. التباين مُحسّن لوضوح القطع.',
+      hint: 'ترقية كل 70 نقطة · سقف للقطع لمنع التداخل · +2 قفزة · +10 أكل · +25 مهدِّد.',
       goTitle: 'تمت إصابة الحصان',
       retry: 'إعادة اللعب',
       pieceNames: { p: 'البيدق', n: 'الحصان', b: 'الفيل', r: 'القلعة', q: 'الملكة', k: 'الملك' },
@@ -22,7 +22,7 @@
       score: 'Score',
       level: 'Level',
       nextMove: 'Drop',
-      hint: 'Level up every 70 pts · +2 jump · +10 capture · +25 threat capture. High-contrast pieces.',
+      hint: 'Level up every 70 pts · Enemy cap prevents crowding · +2 jump · +10 capture · +25 threat.',
       goTitle: 'Knight Captured',
       retry: 'Play Again',
       pieceNames: { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King' },
@@ -34,7 +34,7 @@
       score: 'Очки',
       level: 'Уровень',
       nextMove: 'Шаг',
-      hint: 'Уровень каждые 70 очков · +2 ход · +10 взятие · +25 угроза. Высокий контраст фигур.',
+      hint: 'Уровень каждые 70 очков · Лимит фигур без давки · +2 ход · +10 взятие · +25 угроза.',
       goTitle: 'Конь атакован',
       retry: 'Играть снова',
       pieceNames: { p: 'Пешка', n: 'Конь', b: 'Слон', r: 'Ладья', q: 'Ферзь', k: 'Король' },
@@ -109,14 +109,12 @@
     src.stop(now + duration + 0.02);
   }
 
-  // صوت طرق على الخشب لحركة الحصان
   function playMoveSound() {
     ensureAudio();
     playTone(195, 0.075, 'triangle', 0.24, 0, 115);
     playNoiseBurst(0.045, 'bandpass', 520, 3.2, 0.16, 0);
   }
 
-  // صوت قريب من تحطيم شيء بلاستيكي عند الأكل
   function playCaptureSound(isThreat = false) {
     ensureAudio();
     playNoiseBurst(0.055, 'highpass', 2400, 1.8, 0.32, 0);
@@ -151,6 +149,12 @@
 
   function calcLevel(score) {
     return Math.min(6, 1 + Math.floor(score / LEVEL_STEP_POINTS));
+  }
+
+  function getMaxEnemies(level) {
+    if (level <= 2) return 5;
+    if (level <= 4) return 6;
+    return 7;
   }
 
   function getLevelPool(level) {
@@ -220,17 +224,20 @@
   }
 
   function spawnEnemyRow() {
+    const maxEnemies = getMaxEnemies(state.level);
+    if (state.enemies.length >= maxEnemies) return;
+
     const pool = getLevelPool(state.level);
     const maxLongRange = state.level <= 3 ? 1 : 2;
     const currentLongRange = state.enemies.filter(e => ['r', 'b', 'q'].includes(e.type)).length;
+    const slotsLeft = maxEnemies - state.enemies.length;
+    const count = Math.min(slotsLeft, state.level === 1 ? 1 : 2);
 
-    const count = state.level === 1 ? 1 : Math.min(2, 1 + Math.floor(state.level / 3));
     const usedCols = new Set();
-
     for (let i = 0; i < count; i++) {
       const c = Math.floor(Math.random() * COLS);
       if (usedCols.has(c)) continue;
-      if (state.enemies.some(e => e.c === c && e.r <= 1)) continue;
+      if (state.enemies.some(e => Math.abs(e.c - c) <= 1 && e.r <= 1)) continue;
       usedCols.add(c);
 
       let candidates = pool;
@@ -246,7 +253,7 @@
         c,
         r: 0,
         telegraphTicks: 1,
-        bottomLife: 2,
+        bottomLife: state.level >= 4 ? 1 : 2,
         attackedThisCycle: false
       });
     }
@@ -276,6 +283,7 @@
     document.getElementById('goReason').textContent =
       `${dict.pieceNames[attacker.type]} (${attacker.c + 1}, ${attacker.r + 1})`;
     document.getElementById('goTip').textContent = dict.tip;
+    overlay.style.background = 'rgba(15, 23, 42, 0.72)';
     overlay.classList.add('show');
     draw();
   }
@@ -324,6 +332,14 @@
       });
     }
     state.enemies = nextEnemies;
+
+    // إخراج أقدم قطعة في الصف السفلي إذا تجاوز العدد السقف
+    const maxEnemies = getMaxEnemies(state.level);
+    while (state.enemies.length > maxEnemies) {
+      const bottomIdx = state.enemies.findIndex(e => e.r >= ROWS - 2);
+      if (bottomIdx === -1) break;
+      state.enemies.splice(bottomIdx, 1);
+    }
 
     if (state.tick % 3 === 0) {
       spawnEnemyRow();
