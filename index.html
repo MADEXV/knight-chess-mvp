@@ -55,6 +55,28 @@
       gap: 8px;
       flex-wrap: wrap;
     }
+    .score-pill {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+      padding: 2px 9px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(250, 204, 21, 0.45);
+      font-variant-numeric: tabular-nums;
+    }
+    .score-num {
+      font-size: 17px;
+      font-weight: 800;
+      color: #fef08a;
+      line-height: 1.1;
+    }
+    .best-streak-num {
+      font-size: 15px;
+      font-weight: 900;
+      color: #ef4444;
+      line-height: 1.1;
+    }
     select, button {
       background: rgba(15, 23, 42, 0.35);
       color: var(--text);
@@ -81,35 +103,6 @@
       border-radius: 12px;
       box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
       touch-action: manipulation;
-    }
-    .score-badge {
-      position: absolute;
-      top: 8px;
-      left: 8px;
-      z-index: 4;
-      display: flex;
-      align-items: baseline;
-      gap: 8px;
-      padding: 5px 11px;
-      border-radius: 10px;
-      background: rgba(15, 23, 42, 0.88);
-      border: 1.5px solid rgba(250, 204, 21, 0.72);
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
-      pointer-events: none;
-    }
-    .score-num {
-      font-size: 22px;
-      font-weight: 800;
-      color: #fef08a;
-      line-height: 1;
-      font-variant-numeric: tabular-nums;
-    }
-    .best-streak-num {
-      font-size: 17px;
-      font-weight: 900;
-      color: #ef4444;
-      line-height: 1;
-      font-variant-numeric: tabular-nums;
     }
     .overlay {
       position: absolute;
@@ -144,7 +137,11 @@
   <div class="hud">
     <div class="hud-group">
       <strong id="lblTitle">حصان الشطرنج</strong>
-      <span id="lblScore">النقاط: 0</span>
+      <span class="score-pill" dir="ltr">
+        <span class="score-num" id="scoreNum">0</span>
+        <span class="best-streak-num" id="bestStreakNum" title="Best Streak">0</span>
+      </span>
+      <span id="lblScore" style="display:none;">النقاط: 0</span>
       <span id="lblLevel">المستوى: 1</span>
     </div>
     <div class="hud-group">
@@ -163,10 +160,6 @@
   </div>
 
   <div class="board-wrap">
-    <div id="scoreBadge" class="score-badge" dir="ltr">
-      <span class="score-num" id="scoreNum">0</span>
-      <span class="best-streak-num" id="bestStreakNum" title="Best Streak">0</span>
-    </div>
     <canvas id="board" width="480" height="720"></canvas>
     <div id="gameOverOverlay" class="overlay">
       <h2 id="goTitle">انتهت الجولة</h2>
