@@ -6,18 +6,18 @@
 
   const PIECE_VALUES = {
     p: 10,
-    n: 25,
     b: 30,
     r: 35,
+    n: 45,
     q: 60,
     k: 100
   };
 
   const THREAT_BONUS = {
     p: 10,
-    n: 15,
     b: 15,
     r: 20,
+    n: 25,
     q: 30,
     k: 40
   };
@@ -29,7 +29,7 @@
       score: 'النقاط',
       level: 'المستوى',
       nextMove: 'النزول',
-      hint: 'بيدق 10 · حصان 25 · فيل 30 · قلعة 35 · ملكة 60 · ملك 100 · الأحمر = أقصى سلسلة.',
+      hint: 'بيدق 10 · فيل 30 · قلعة 35 · حصان 45 · ملكة 60 · ملك 100 · الأحمر = أقصى سلسلة.',
       goTitle: 'تمت إصابة الحصان',
       retry: 'إعادة اللعب',
       pieceNames: { p: 'البيدق', n: 'الحصان', b: 'الفيل', r: 'القلعة', q: 'الملكة', k: 'الملك' },
@@ -41,7 +41,7 @@
       score: 'Score',
       level: 'Level',
       nextMove: 'Drop',
-      hint: 'P:10 · N:25 · B:30 · R:35 · Q:60 · K:100 · Red = Best streak.',
+      hint: 'P:10 · B:30 · R:35 · N:45 · Q:60 · K:100 · Red = Best streak.',
       goTitle: 'Knight Captured',
       retry: 'Play Again',
       pieceNames: { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King' },
@@ -53,7 +53,7 @@
       score: 'Очки',
       level: 'Уровень',
       nextMove: 'Шаг',
-      hint: 'П:10 · К:25 · С:30 · Л:35 · Ф:60 · Кр:100 · Красный = рекорд серии.',
+      hint: 'П:10 · С:30 · Л:35 · К:45 · Ф:60 · Кр:100 · Красный = рекорд серии.',
       goTitle: 'Конь атакован',
       retry: 'Играть снова',
       pieceNames: { p: 'Пешка', n: 'Конь', b: 'Слон', r: 'Ладья', q: 'Ферзь', k: 'Король' },
@@ -178,7 +178,6 @@
   const restartBtn = document.getElementById('restartBtn');
   const playAgainBtn = document.getElementById('playAgainBtn');
   const overlay = document.getElementById('gameOverOverlay');
-  const scoreBadge = document.getElementById('scoreBadge');
   const scoreNum = document.getElementById('scoreNum');
   const bestStreakNum = document.getElementById('bestStreakNum');
 
@@ -460,7 +459,7 @@
       const wasThreat = target.telegraphTicks > 0;
       const basePts = PIECE_VALUES[target.type] || 10;
       const bonusPts = wasThreat ? (THREAT_BONUS[target.type] || 10) : 0;
-      const gained = basePts + bonusPts; // بدون أي نقاط إضافية للسلسلة
+      const gained = basePts + bonusPts;
 
       state.streak += 1;
       if (state.streak > state.bestStreak) {
@@ -668,10 +667,6 @@
 
     if (scoreNum) scoreNum.textContent = String(state.score);
     if (bestStreakNum) bestStreakNum.textContent = String(state.bestStreak);
-    const aura = getStreakAura(state.streak);
-    if (scoreBadge) {
-      scoreBadge.style.borderColor = aura ? aura.color : 'rgba(250, 204, 21, 0.72)';
-    }
   }
 
   canvas.addEventListener('pointerdown', (ev) => {
