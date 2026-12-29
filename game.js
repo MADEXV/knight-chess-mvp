@@ -2,6 +2,25 @@
   const COLS = 8;
   const ROWS = 12;
   const LEVEL_STEP_POINTS = 70;
+  const BEST_STREAK_KEY = 'knight_chess_best_streak_v1';
+
+  const PIECE_VALUES = {
+    p: 10,
+    n: 25,
+    b: 30,
+    r: 35,
+    q: 60,
+    k: 100
+  };
+
+  const THREAT_BONUS = {
+    p: 10,
+    n: 15,
+    b: 15,
+    r: 20,
+    q: 30,
+    k: 40
+  };
 
   const I18N = {
     ar: {
@@ -10,7 +29,7 @@
       score: 'النقاط',
       level: 'المستوى',
       nextMove: 'النزول',
-      hint: 'حركة انسيابية · مدى القلعة والفيل 3 مربعات · ترقية كل 70 نقطة.',
+      hint: 'بيدق 10 · حصان 25 · فيل 30 · قلعة 35 · ملكة 60 · ملك 100 · الأحمر = أقصى سلسلة.',
       goTitle: 'تمت إصابة الحصان',
       retry: 'إعادة اللعب',
       pieceNames: { p: 'البيدق', n: 'الحصان', b: 'الفيل', r: 'القلعة', q: 'الملكة', k: 'الملك' },
@@ -22,7 +41,7 @@
       score: 'Score',
       level: 'Level',
       nextMove: 'Drop',
-      hint: 'Smooth motion · Rook & Bishop range 3 · Level up every 70 pts.',
+      hint: 'P:10 · N:25 · B:30 · R:35 · Q:60 · K:100 · Red = Best streak.',
       goTitle: 'Knight Captured',
       retry: 'Play Again',
       pieceNames: { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King' },
@@ -34,7 +53,7 @@
       score: 'Очки',
       level: 'Уровень',
       nextMove: 'Шаг',
-      hint: 'Плавное движение · Радиус ладьи и слона 3 · Уровень каждые 70 очков.',
+      hint: 'П:10 · К:25 · С:30 · Л:35 · Ф:60 · Кр:100 · Красный = рекорд серии.',
       goTitle: 'Конь атакован',
       retry: 'Играть снова',
       pieceNames: { p: 'Пешка', n: 'Конь', b: 'Слон', r: 'Ладья', q: 'Ферзь', k: 'Король' },
@@ -115,12 +134,13 @@
     playNoiseBurst(0.045, 'bandpass', 520, 3.2, 0.16, 0);
   }
 
-  function playCaptureSound(isThreat = false) {
+  function playCaptureSound(isThreat = false, streak = 1) {
     ensureAudio();
-    playNoiseBurst(0.055, 'highpass', 2400, 1.8, 0.32, 0);
-    playTone(980, 0.05, 'square', 0.13, 0.01, 310);
-    playNoiseBurst(0.075, 'bandpass', 1850, 4.5, 0.26, 0.045);
-    playTone(640, 0.07, 'sawtooth', 0.1, 0.055, 180);
+    const pitchBoost = Math.min(1.45, 1 + (streak - 1) * 0.07);
+    playNoiseBurst(0.055, 'highpass', 2400 * pitchBoost, 1.8, 0.32, 0);
+    playTone(980 * pitchBoost, 0.05, 'square', 0.13, 0.01, 310);
+    playNoiseBurst(0.075, 'bandpass', 1850 * pitchBoost, 4.5, 0.26, 0.045);
+    playTone(640 * pitchBoost, 0.07, 'sawtooth', 0.1, 0.055, 180);
     if (isThreat) {
       playNoiseBurst(0.06, 'highpass', 2900, 2.2, 0.24, 0.105);
     }
@@ -130,6 +150,21 @@
     ensureAudio();
     playTone(220, 0.18, 'sawtooth', 0.15, 0, 120);
     playTone(145, 0.26, 'triangle', 0.15, 0.12, 75);
+  }
+
+  function loadBestStreak() {
+    try {
+      const v = parseInt(localStorage.getItem(BEST_STREAK_KEY) || '0', 10);
+      return Number.isFinite(v) && v > 0 ? v : 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  function saveBestStreak(v) {
+    try {
+      localStorage.setItem(BEST_STREAK_KEY, String(v));
+    } catch (_) {}
   }
 
   const canvas = document.getElementById('board');
@@ -143,6 +178,9 @@
   const restartBtn = document.getElementById('restartBtn');
   const playAgainBtn = document.getElementById('playAgainBtn');
   const overlay = document.getElementById('gameOverOverlay');
+  const scoreBadge = document.getElementById('scoreBadge');
+  const scoreNum = document.getElementById('scoreNum');
+  const bestStreakNum = document.getElementById('bestStreakNum');
 
   let state = {};
   let loopTimer = null;
@@ -166,6 +204,15 @@
     if (level === 4) return ['p', 'r', 'b', 'n'];
     if (level === 5) return ['p', 'r', 'b', 'n', 'q'];
     return ['p', 'r', 'b', 'n', 'q', 'k'];
+  }
+
+  function getStreakAura(streak) {
+    if (streak < 2) return null;
+    if (streak === 2) return { color: 'rgba(250, 204, 21, 0.85)', glow: 'rgba(250, 204, 21, 0.35)', width: 4 };
+    if (streak === 3) return { color: 'rgba(249, 115, 22, 0.92)', glow: 'rgba(249, 115, 22, 0.42)', width: 5 };
+    if (streak === 4) return { color: 'rgba(239, 68, 68, 0.95)', glow: 'rgba(239, 68, 68, 0.48)', width: 6 };
+    if (streak === 5) return { color: 'rgba(220, 38, 38, 1)', glow: 'rgba(220, 38, 38, 0.62)', width: 7 };
+    return { color: 'rgba(153, 27, 27, 1)', glow: 'rgba(185, 28, 28, 0.78)', width: 8.5 };
   }
 
   function inBounds(c, r) {
@@ -204,10 +251,8 @@
     } else if (type === 'n') {
       tiles.push(...getKnightMoves(c, r));
     } else if (type === 'b') {
-      // تم تقليص مدى الفيل من 4 إلى 3 مربعات
       slide([[1, 1], [1, -1], [-1, 1], [-1, -1]], 3);
     } else if (type === 'r') {
-      // تم تقليص مدى القلعة من 4 إلى 3 مربعات
       slide([[1, 0], [-1, 0], [0, 1], [0, -1]], 3);
     } else if (type === 'q') {
       slide([[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]], 3);
@@ -386,11 +431,14 @@
       enemies: [],
       nextId: 1,
       score: 0,
+      streak: 0,
+      bestStreak: loadBestStreak(),
       level: 1,
       tick: 0,
       gameOver: false,
       threatTiles: new Map(),
-      burst: null
+      burst: null,
+      floatingTexts: []
     };
     overlay.classList.remove('show');
     spawnEnemyRow();
@@ -408,12 +456,25 @@
 
     const capturedIdx = state.enemies.findIndex(e => e.c === c && e.r === r);
     if (capturedIdx !== -1) {
-      const wasThreat = state.enemies[capturedIdx].telegraphTicks > 0;
+      const target = state.enemies[capturedIdx];
+      const wasThreat = target.telegraphTicks > 0;
+      const basePts = PIECE_VALUES[target.type] || 10;
+      const bonusPts = wasThreat ? (THREAT_BONUS[target.type] || 10) : 0;
+      const gained = basePts + bonusPts; // بدون أي نقاط إضافية للسلسلة
+
+      state.streak += 1;
+      if (state.streak > state.bestStreak) {
+        state.bestStreak = state.streak;
+        saveBestStreak(state.bestStreak);
+      }
+
       state.enemies.splice(capturedIdx, 1);
-      state.score += wasThreat ? 25 : 10;
+      state.score += gained;
       state.burst = { c, r, life: 1, color: wasThreat ? '#f59e0b' : '#ef4444' };
-      playCaptureSound(wasThreat);
+      state.floatingTexts.push({ c, r, text: `+${gained}`, life: 1 });
+      playCaptureSound(wasThreat, state.streak);
     } else {
+      state.streak = 0;
       state.score += 2;
       playMoveSound();
     }
@@ -432,10 +493,22 @@
     updateUI();
   }
 
-  function drawPiece(glyph, x, y, side, isKnight = false, scale = 1) {
+  function drawPiece(glyph, x, y, side, isKnight = false, scale = 1, aura = null, now = 0) {
     const radius = Math.min(cellW, cellH) * 0.36 * scale;
 
     ctx.save();
+
+    if (isKnight && aura) {
+      const pulse = 1 + 0.14 * Math.sin(now * 0.012);
+      ctx.beginPath();
+      ctx.arc(x, y, radius * 1.32 * pulse, 0, Math.PI * 2);
+      ctx.fillStyle = aura.glow;
+      ctx.fill();
+      ctx.lineWidth = aura.width;
+      ctx.strokeStyle = aura.color;
+      ctx.stroke();
+    }
+
     ctx.beginPath();
     ctx.arc(x, y, radius, 0, Math.PI * 2);
     if (side === 'white') {
@@ -489,15 +562,18 @@
       state.burst.life -= dt * 2.8;
       if (state.burst.life <= 0) state.burst = null;
     }
+
+    if (state.floatingTexts) {
+      for (const ft of state.floatingTexts) ft.life -= dt * 1.3;
+      state.floatingTexts = state.floatingTexts.filter(ft => ft.life > 0);
+    }
   }
 
   function draw(now) {
     const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
     lastFrameTime = now;
 
-    if (state.enemies) {
-      updateSmoothPositions(dt);
-    }
+    if (state.enemies) updateSmoothPositions(dt);
 
     const lightCol = getComputedStyle(document.body).getPropertyValue('--board-light').trim();
     const darkCol = getComputedStyle(document.body).getPropertyValue('--board-dark').trim();
@@ -539,7 +615,7 @@
     for (const e of state.enemies) {
       const x = (e.renderC + 0.5) * cellW;
       const y = (e.renderR + 0.5) * cellH;
-      drawPiece(GLYPHS[enemyColor][e.type], x, y, enemyColor, false, 1);
+      drawPiece(GLYPHS[enemyColor][e.type], x, y, enemyColor, false, 1, null, now);
     }
 
     if (state.burst) {
@@ -556,10 +632,26 @@
       ctx.restore();
     }
 
+    const aura = getStreakAura(state.streak);
     const kx = (state.knight.renderC + 0.5) * cellW;
     const ky = (state.knight.renderR + 0.5) * cellH;
     const hopScale = 1 + state.knight.hopPulse * 0.14;
-    drawPiece(GLYPHS[playerColor].n, kx, ky, playerColor, true, hopScale);
+    drawPiece(GLYPHS[playerColor].n, kx, ky, playerColor, true, hopScale, aura, now);
+
+    for (const ft of state.floatingTexts) {
+      const fx = (ft.c + 0.5) * cellW;
+      const fy = (ft.r + 0.25) * cellH - (1 - ft.life) * 24;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ft.life);
+      ctx.font = 'bold 17px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 3;
+      ctx.strokeText(ft.text, fx, fy);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText(ft.text, fx, fy);
+      ctx.restore();
+    }
 
     rafId = requestAnimationFrame(draw);
   }
@@ -573,6 +665,13 @@
     document.getElementById('lblLevel').textContent = `${dict.level}: ${state.level} · ${dict.nextMove} #${state.tick}`;
     document.getElementById('hintBar').textContent = dict.hint;
     document.getElementById('playAgainBtn').textContent = dict.retry;
+
+    if (scoreNum) scoreNum.textContent = String(state.score);
+    if (bestStreakNum) bestStreakNum.textContent = String(state.bestStreak);
+    const aura = getStreakAura(state.streak);
+    if (scoreBadge) {
+      scoreBadge.style.borderColor = aura ? aura.color : 'rgba(250, 204, 21, 0.72)';
+    }
   }
 
   canvas.addEventListener('pointerdown', (ev) => {
