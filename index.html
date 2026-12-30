@@ -36,53 +36,70 @@
       padding: 8px;
       gap: 8px;
     }
-    .hud {
+    .topbar {
+      width: 100%;
+      max-width: 460px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .hud-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .score-strip {
       width: 100%;
       max-width: 460px;
       background: var(--panel);
       border-radius: 12px;
-      padding: 8px 12px;
+      padding: 10px 14px;
       display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
+      justify-content: flex-start;
       align-items: center;
-      gap: 6px;
-      font-size: 13px;
+      gap: 14px;
+      direction: ltr;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
     }
-    .hud-group {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .score-pill {
-      display: inline-flex;
-      align-items: baseline;
-      gap: 6px;
-      padding: 2px 9px;
-      border-radius: 8px;
-      background: rgba(15, 23, 42, 0.55);
-      border: 1px solid rgba(250, 204, 21, 0.45);
+    .score-main {
+      font-size: 28px;
+      font-weight: 900;
+      color: #fef08a;
+      line-height: 1;
       font-variant-numeric: tabular-nums;
     }
-    .score-num {
-      font-size: 17px;
-      font-weight: 800;
-      color: #fef08a;
-      line-height: 1.1;
+    .streak-box {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 8px;
+      font-variant-numeric: tabular-nums;
     }
-    .best-streak-num {
-      font-size: 15px;
+    .streak-current {
+      font-size: 18px;
+      font-weight: 800;
+      color: #fb923c;
+      line-height: 1;
+    }
+    .streak-best {
+      font-size: 20px;
       font-weight: 900;
       color: #ef4444;
-      line-height: 1.1;
+      line-height: 1;
+    }
+    .meta-muted {
+      margin-inline-start: auto;
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
     }
     select, button {
-      background: rgba(15, 23, 42, 0.35);
+      background: var(--panel);
       color: var(--text);
       border: 1px solid rgba(148, 163, 184, 0.35);
       border-radius: 8px;
-      padding: 4px 8px;
+      padding: 5px 9px;
       font-size: 12px;
     }
     button.primary {
@@ -134,17 +151,9 @@
   </style>
 </head>
 <body>
-  <div class="hud">
-    <div class="hud-group">
-      <strong id="lblTitle">حصان الشطرنج</strong>
-      <span class="score-pill" dir="ltr">
-        <span class="score-num" id="scoreNum">0</span>
-        <span class="best-streak-num" id="bestStreakNum" title="Best Streak">0</span>
-      </span>
-      <span id="lblScore" style="display:none;">النقاط: 0</span>
-      <span id="lblLevel">المستوى: 1</span>
-    </div>
-    <div class="hud-group">
+  <div class="topbar">
+    <strong id="lblTitle">حصان الشطرنج</strong>
+    <div class="hud-controls">
       <select id="colorSelect" aria-label="Color">
         <option value="white">⚪</option>
         <option value="black">⚫</option>
@@ -159,6 +168,16 @@
     </div>
   </div>
 
+  <div class="score-strip" aria-label="Score and Streak">
+    <span class="score-main" id="scoreNum">0</span>
+    <span class="streak-box">
+      <span class="streak-current" id="streakNum" title="Current Streak">0</span>
+      <span class="streak-best" id="bestStreakNum" title="Best Streak">0</span>
+    </span>
+    <span class="meta-muted" id="lblLevel">LV 1 · #0</span>
+    <span id="lblScore" style="display:none;">0</span>
+  </div>
+
   <div class="board-wrap">
     <canvas id="board" width="480" height="720"></canvas>
     <div id="gameOverOverlay" class="overlay">
@@ -169,7 +188,7 @@
     </div>
   </div>
 
-  <div class="tip" id="hintBar">حركة انسيابية · مدى القلعة والفيل 3 مربعات · ترقية كل 70 نقطة.</div>
+  <div class="tip" id="hintBar">بيدق 10 · فيل 30 · قلعة 35 · حصان 45 · ملكة 60 · ملك 100 · الأحمر = أقصى سلسلة.</div>
 
   <script>
     const s = document.createElement('script');
