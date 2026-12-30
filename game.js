@@ -1,8 +1,12 @@
 (() => {
   const COLS = 8;
   const ROWS = 12;
+  const BASE_W = 480;
+  const BASE_H = 720;
   const LEVEL_STEP_POINTS = 70;
   const BEST_STREAK_KEY = 'knight_chess_best_streak_v1';
+  const BEST_SCORE_KEY = 'knight_chess_best_score_v1';
+  const MUTE_KEY = 'knight_chess_muted_v1';
 
   const PIECE_VALUES = {
     p: 10,
@@ -27,6 +31,9 @@
       dir: 'rtl',
       title: 'حصان الشطرنج',
       score: 'النقاط',
+      bestScore: 'الأعلى',
+      kills: 'القتلات',
+      maxStreak: 'أقصى سلسلة',
       level: 'LV',
       nextMove: 'النزول',
       hint: 'بيدق 10 · فيل 30 · قلعة 35 · حصان 45 · ملكة 60 · ملك 100 · الأحمر = أقصى سلسلة.',
@@ -39,6 +46,9 @@
       dir: 'ltr',
       title: 'Knight Chess',
       score: 'Score',
+      bestScore: 'Best',
+      kills: 'Kills',
+      maxStreak: 'Best Streak',
       level: 'LV',
       nextMove: 'Drop',
       hint: 'P:10 · B:30 · R:35 · N:45 · Q:60 · K:100 · Red = Best streak.',
@@ -51,6 +61,9 @@
       dir: 'ltr',
       title: 'Рыцарь шахмат',
       score: 'Очки',
+      bestScore: 'Рекорд',
+      kills: 'Снято',
+      maxStreak: 'Макс. серия',
       level: 'LV',
       nextMove: 'Шаг',
       hint: 'П:10 · С:30 · Л:35 · К:45 · Ф:60 · Кр:100 · Красный = рекорд серии.',
@@ -68,8 +81,39 @@
 
   let audioCtx = null;
   let noiseBuffer = null;
+  let isMuted = loadMuted();
+
+  function loadInt(key) {
+    try {
+      const v = parseInt(localStorage.getItem(key) || '0', 10);
+      return Number.isFinite(v) && v > 0 ? v : 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  function saveInt(key, v) {
+    try {
+      localStorage.setItem(key, String(v));
+    } catch (_) {}
+  }
+
+  function loadMuted() {
+    try {
+      return localStorage.getItem(MUTE_KEY) === '1';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function saveMuted(v) {
+    try {
+      localStorage.setItem(MUTE_KEY, v ? '1' : '0');
+    } catch (_) {}
+  }
 
   function ensureAudio() {
+    if (isMuted) return;
     if (!audioCtx) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (Ctx) audioCtx = new Ctx();
@@ -89,7 +133,7 @@
   }
 
   function playTone(freq, duration, type = 'triangle', gainVal = 0.14, delay = 0, endFreq = null) {
-    if (!audioCtx) return;
+    if (isMuted || !audioCtx) return;
     const now = audioCtx.currentTime + delay;
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
@@ -106,7 +150,7 @@
   }
 
   function playNoiseBurst(duration, filterType, freq, q, gainVal, delay = 0) {
-    if (!audioCtx || !noiseBuffer) return;
+    if (isMuted || !audioCtx || !noiseBuffer) return;
     const now = audioCtx.currentTime + delay;
     const src = audioCtx.createBufferSource();
     src.buffer = noiseBuffer;
@@ -152,32 +196,28 @@
     playTone(145, 0.26, 'triangle', 0.15, 0.12, 75);
   }
 
-  function loadBestStreak() {
-    try {
-      const v = parseInt(localStorage.getItem(BEST_STREAK_KEY) || '0', 10);
-      return Number.isFinite(v) && v > 0 ? v : 0;
-    } catch (_) {
-      return 0;
-    }
-  }
-
-  function saveBestStreak(v) {
-    try {
-      localStorage.setItem(BEST_STREAK_KEY, String(v));
-    } catch (_) {}
-  }
-
   const canvas = document.getElementById('board');
   const ctx = canvas.getContext('2d');
-  const cellW = canvas.width / COLS;
-  const cellH = canvas.height / ROWS;
+  let cellW = BASE_W / COLS;
+  let cellH = BASE_H / ROWS;
+
+  function syncCanvasDpr() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    canvas.width = Math.round(BASE_W * dpr);
+    canvas.height = Math.round(BASE_H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cellW = BASE_W / COLS;
+    cellH = BASE_H / ROWS;
+  }
 
   const langSelect = document.getElementById('langSelect');
   const colorSelect = document.getElementById('colorSelect');
+  const muteBtn = document.getElementById('muteBtn');
   const themeBtn = document.getElementById('themeBtn');
   const restartBtn = document.getElementById('restartBtn');
   const playAgainBtn = document.getElementById('playAgainBtn');
   const overlay = document.getElementById('gameOverOverlay');
+  const goStats = document.getElementById('goStats');
   const scoreNum = document.getElementById('scoreNum');
   const streakNum = document.getElementById('streakNum');
   const bestStreakNum = document.getElementById('bestStreakNum');
@@ -333,8 +373,12 @@
     document.getElementById('goTitle').textContent = dict.goTitle;
     document.getElementById('goReason').textContent =
       `${dict.pieceNames[attacker.type]} (${attacker.c + 1}, ${attacker.r + 1})`;
+    if (goStats) {
+      goStats.textContent =
+        `${dict.bestScore}: ${state.bestScore} · ${dict.kills}: ${state.kills} · ${dict.maxStreak}: ${state.bestStreak}`;
+    }
     document.getElementById('goTip').textContent = dict.tip;
-    overlay.style.background = 'rgba(15, 23, 42, 0.72)';
+    overlay.style.background = 'rgba(15, 23, 42, 0.8)';
     overlay.classList.add('show');
   }
 
@@ -431,8 +475,10 @@
       enemies: [],
       nextId: 1,
       score: 0,
+      bestScore: loadInt(BEST_SCORE_KEY),
+      kills: 0,
       streak: 0,
-      bestStreak: loadBestStreak(),
+      bestStreak: loadInt(BEST_STREAK_KEY),
       level: 1,
       tick: 0,
       gameOver: false,
@@ -462,20 +508,29 @@
       const bonusPts = wasThreat ? (THREAT_BONUS[target.type] || 10) : 0;
       const gained = basePts + bonusPts;
 
+      state.kills += 1;
       state.streak += 1;
       if (state.streak > state.bestStreak) {
         state.bestStreak = state.streak;
-        saveBestStreak(state.bestStreak);
+        saveInt(BEST_STREAK_KEY, state.bestStreak);
       }
 
       state.enemies.splice(capturedIdx, 1);
       state.score += gained;
+      if (state.score > state.bestScore) {
+        state.bestScore = state.score;
+        saveInt(BEST_SCORE_KEY, state.bestScore);
+      }
       state.burst = { c, r, life: 1, color: wasThreat ? '#f59e0b' : '#ef4444' };
       state.floatingTexts.push({ c, r, text: `+${gained}`, life: 1 });
       playCaptureSound(wasThreat, state.streak);
     } else {
       state.streak = 0;
       state.score += 2;
+      if (state.score > state.bestScore) {
+        state.bestScore = state.score;
+        saveInt(BEST_SCORE_KEY, state.bestScore);
+      }
       playMoveSound();
     }
 
@@ -656,6 +711,12 @@
     rafId = requestAnimationFrame(draw);
   }
 
+  function updateMuteUI() {
+    if (!muteBtn) return;
+    muteBtn.textContent = isMuted ? '🔇' : '🔊';
+    muteBtn.classList.toggle('muted-active', isMuted);
+  }
+
   function updateUI() {
     const dict = I18N[langSelect.value];
     document.documentElement.lang = langSelect.value;
@@ -669,17 +730,25 @@
     if (scoreNum) scoreNum.textContent = String(state.score);
     if (streakNum) streakNum.textContent = state.streak >= 2 ? `x${state.streak}` : '0';
     if (bestStreakNum) bestStreakNum.textContent = String(state.bestStreak);
+    updateMuteUI();
   }
 
   canvas.addEventListener('pointerdown', (ev) => {
     ensureAudio();
     const rect = canvas.getBoundingClientRect();
-    const x = ((ev.clientX - rect.left) / rect.width) * canvas.width;
-    const y = ((ev.clientY - rect.top) / rect.height) * canvas.height;
+    const x = ((ev.clientX - rect.left) / rect.width) * BASE_W;
+    const y = ((ev.clientY - rect.top) / rect.height) * BASE_H;
     const c = Math.floor(x / cellW);
     const r = Math.floor(y / cellH);
     if (!inBounds(c, r)) return;
     moveKnightTo(c, r);
+  });
+
+  muteBtn.addEventListener('click', () => {
+    isMuted = !isMuted;
+    saveMuted(isMuted);
+    if (!isMuted) ensureAudio();
+    updateMuteUI();
   });
 
   langSelect.addEventListener('change', () => { updateUI(); });
@@ -689,7 +758,9 @@
   });
   restartBtn.addEventListener('click', resetGame);
   playAgainBtn.addEventListener('click', resetGame);
+  window.addEventListener('resize', syncCanvasDpr);
 
+  syncCanvasDpr();
   resetGame();
   if (rafId) cancelAnimationFrame(rafId);
   rafId = requestAnimationFrame(draw);
