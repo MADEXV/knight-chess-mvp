@@ -27,7 +27,7 @@
       dir: 'rtl',
       title: 'حصان الشطرنج',
       score: 'النقاط',
-      level: 'المستوى',
+      level: 'LV',
       nextMove: 'النزول',
       hint: 'بيدق 10 · فيل 30 · قلعة 35 · حصان 45 · ملكة 60 · ملك 100 · الأحمر = أقصى سلسلة.',
       goTitle: 'تمت إصابة الحصان',
@@ -39,7 +39,7 @@
       dir: 'ltr',
       title: 'Knight Chess',
       score: 'Score',
-      level: 'Level',
+      level: 'LV',
       nextMove: 'Drop',
       hint: 'P:10 · B:30 · R:35 · N:45 · Q:60 · K:100 · Red = Best streak.',
       goTitle: 'Knight Captured',
@@ -51,7 +51,7 @@
       dir: 'ltr',
       title: 'Рыцарь шахмат',
       score: 'Очки',
-      level: 'Уровень',
+      level: 'LV',
       nextMove: 'Шаг',
       hint: 'П:10 · С:30 · Л:35 · К:45 · Ф:60 · Кр:100 · Красный = рекорд серии.',
       goTitle: 'Конь атакован',
@@ -179,6 +179,7 @@
   const playAgainBtn = document.getElementById('playAgainBtn');
   const overlay = document.getElementById('gameOverOverlay');
   const scoreNum = document.getElementById('scoreNum');
+  const streakNum = document.getElementById('streakNum');
   const bestStreakNum = document.getElementById('bestStreakNum');
 
   let state = {};
@@ -660,12 +661,13 @@
     document.documentElement.lang = langSelect.value;
     document.documentElement.dir = dict.dir;
     document.getElementById('lblTitle').textContent = dict.title;
-    document.getElementById('lblScore').textContent = `${dict.score}: ${state.score}`;
-    document.getElementById('lblLevel').textContent = `${dict.level}: ${state.level} · ${dict.nextMove} #${state.tick}`;
+    document.getElementById('lblScore').textContent = String(state.score);
+    document.getElementById('lblLevel').textContent = `${dict.level} ${state.level} · #${state.tick}`;
     document.getElementById('hintBar').textContent = dict.hint;
     document.getElementById('playAgainBtn').textContent = dict.retry;
 
     if (scoreNum) scoreNum.textContent = String(state.score);
+    if (streakNum) streakNum.textContent = state.streak >= 2 ? `x${state.streak}` : '0';
     if (bestStreakNum) bestStreakNum.textContent = String(state.bestStreak);
   }
 
