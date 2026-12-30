@@ -108,14 +108,19 @@
       color: #ffffff;
       font-weight: 700;
     }
+    button.muted-active {
+      border-color: rgba(239, 68, 68, 0.75);
+      color: #fca5a5;
+    }
     .board-wrap {
       position: relative;
       width: 100%;
       max-width: 460px;
+      aspect-ratio: 2 / 3;
     }
     canvas {
       width: 100%;
-      height: auto;
+      height: 100%;
       display: block;
       border-radius: 12px;
       box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
@@ -125,7 +130,7 @@
       position: absolute;
       inset: 0;
       border-radius: 12px;
-      background: rgba(15, 23, 42, 0.72);
+      background: rgba(15, 23, 42, 0.8);
       display: none;
       flex-direction: column;
       justify-content: center;
@@ -138,6 +143,15 @@
     .overlay.show { display: flex; }
     .overlay h2 { margin: 0; font-size: 24px; }
     .overlay p { margin: 0; max-width: 340px; font-size: 14px; color: #e2e8f0; }
+    .stats-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+      font-size: 13px;
+      color: #fde68a;
+      font-variant-numeric: tabular-nums;
+    }
     .tip {
       width: 100%;
       max-width: 460px;
@@ -163,6 +177,7 @@
         <option value="en">EN</option>
         <option value="ru">RU</option>
       </select>
+      <button id="muteBtn" type="button" aria-label="Sound">🔊</button>
       <button id="themeBtn" type="button">🌓</button>
       <button id="restartBtn" class="primary" type="button">↻</button>
     </div>
@@ -183,6 +198,7 @@
     <div id="gameOverOverlay" class="overlay">
       <h2 id="goTitle">انتهت الجولة</h2>
       <p id="goReason"></p>
+      <div class="stats-row" id="goStats"></div>
       <p id="goTip"></p>
       <button id="playAgainBtn" class="primary" type="button">إعادة اللعب</button>
     </div>
